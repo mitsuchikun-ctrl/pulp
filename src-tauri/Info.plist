@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- The languages the app has, so macOS hands the window the person's own and offers Pulp under
+       System Settings > Language & Region > Applications. Their words are in lproj/. -->
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <key>CFBundleLocalizations</key>
+  <array>
+    <string>en</string>
+    <string>zh-Hans</string>
+    <string>zh-Hant</string>
+    <string>ja</string>
+    <string>ko</string>
+    <string>es</string>
+    <string>fr</string>
+    <string>de</string>
+    <string>pt-BR</string>
+    <string>ru</string>
+    <string>th</string>
+  </array>
+  <!-- Offers to open PDFs ("Open With", Dock drop) without asking to be the default. -->
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>PDF document</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>LSHandlerRank</key>
+      <string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array><string>com.adobe.pdf</string></array>
+    </dict>
+  </array>
+  <!-- Finder's right-click item. NSMessage is the selector in src/services.rs; NSPortName and
+       the title follow productName in tauri.conf.json. -->
+  <key>NSServices</key>
+  <array>
+    <dict>
+      <key>NSMenuItem</key>
+      <dict><key>default</key><string>Squeeze with Pulp</string></dict>
+      <key>NSMessage</key>
+      <string>squeezePdfs</string>
+      <key>NSPortName</key>
+      <string>Pulp</string>
+      <key>NSSendFileTypes</key>
+      <array><string>com.adobe.pdf</string></array>
+      <key>NSRequiredContext</key>
+      <dict/>
+    </dict>
+  </array>
+</dict>
+</plist>

@@ -1,0 +1,28 @@
+Pulp makes PDF files smaller, offline.
+
+Copyright (C) 2026 mitsuchikun-ctrl
+
+This program is free software: you can redistribute it and/or modify it under the terms of the
+GNU General Public License as published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License along with this program (the
+file LICENSE). If not, see <https://www.gnu.org/licenses/>.
+
+Parts from others keep their own licences:
+
+- The engine in engine/ is based on Darkline 1.2.0 by Anomaly, MIT OR Apache-2.0
+  (engine/LICENSE-MIT, engine/LICENSE-APACHE). Pulp's changes to Darkline's files are
+  GPL-3.0-or-later.
+- engine/crates/jpegli is a port of parts of jpegli by the JPEG XL Project Authors, BSD-3-Clause
+  (engine/crates/jpegli/NOTICE).
+- The crates in engine/vendor, the fonts, the colour profiles and the packages the app is built
+  from have their own licences.
+
+THIRD_PARTY.md lists them. Pulp's own additions, and the work as a whole, are GPL-3.0-or-later.
+
+Versions up to 0.3.0 were published under the MIT licence.

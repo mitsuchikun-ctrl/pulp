@@ -1,0 +1,26 @@
+[package]
+name = "pulp-core"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The app's logic without the window: inspect, compress, queue, save, render."
+
+[dependencies]
+reader-core = { path = "../engine/crates/core", default-features = false, features = ["threads", "system-fonts", "serde"] }
+reader-ops = { path = "../engine/crates/ops", default-features = false, features = ["threads", "system-fonts"] }
+serde = { version = "1", features = ["derive"] }
+png = "0.18"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Threading"] }
+
+[dev-dependencies]
+# Only to make the encrypted fixture.
+reader-ops = { path = "../engine/crates/ops", default-features = false }
+# Only to make the lossless tests' pictures.
+flate2 = { version = "1", features = ["zlib-rs"] }
+reader-jpegli = { path = "../engine/crates/jpegli" }

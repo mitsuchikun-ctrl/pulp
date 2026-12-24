@@ -1,0 +1,19 @@
+[Nemo Action]
+Active=true
+Name=Squeeze with Pulp
+Name[de]=Mit Pulp komprimieren
+Name[es]=Comprimir con Pulp
+Name[fr]=Compresser avec Pulp
+Name[ja]=Pulpで圧縮
+Name[ko]=Pulp로 압축
+Name[pt_BR]=Comprimir com o Pulp
+Name[ru]=Сжать в Pulp
+Name[th]=บีบอัดด้วย Pulp
+Name[zh_CN]=用 Pulp 压缩
+Name[zh_TW]=用 Pulp 壓縮
+Exec=pulp --squeeze %F
+Icon-Name=pulp
+Selection=notnone
+Mimetypes=application/pdf;
+Quote=double
+Dependencies=pulp;

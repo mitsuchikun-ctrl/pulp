@@ -1,0 +1,9 @@
+[package]
+name = "reader-jpegli"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license = "GPL-3.0-or-later AND BSD-3-Clause"
+description = "A pure Rust port of the size-saving core of Google's jpegli JPEG encoder: perceptual quant tables, adaptive quantization, float DCT, per-image Huffman tables."
+
+[dependencies]

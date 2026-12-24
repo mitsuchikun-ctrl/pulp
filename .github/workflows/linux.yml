@@ -1,0 +1,267 @@
+# Builds the Linux packages and tries them, installed, on real Linux runners. The "screens"
+# artifacts hold what a person should look at.
+name: Linux
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [linux, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: test-ubuntu-24.04-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      - name: What Tauri needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev patchelf xdg-utils
+      - run: rustup toolchain install
+      # The app crate reads dist/ while it compiles.
+      - run: npm ci
+      - run: npm run web:build
+      - run: cargo test --release -p pulp-core -p pulp
+      - run: node --test tests/*.test.ts
+
+  build:
+    # The older system, so that the packages run on more of them.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    env:
+      # The tools that make an AppImage are AppImages themselves.
+      APPIMAGE_EXTRACT_AND_RUN: 1
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      # The same sources make the same packages: a change to the tests alone skips the build.
+      - id: made
+        uses: actions/cache@v6
+        with:
+          path: out
+          key: out-linux-${{ hashFiles('src/**', 'src-tauri/**', 'appcore/**', 'engine/**', 'tools/**', 'THIRD_PARTY.md', 'index.html', 'Cargo.*', 'package*.json', 'rust-toolchain.toml', 'vite.config.ts', 'tsconfig.json', '.github/workflows/linux.yml') }}
+      - id: cargo
+        if: steps.made.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: build-ubuntu-22.04-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      - name: What Tauri needs
+        if: steps.made.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev patchelf xdg-utils file libfuse2 squashfs-tools
+      - if: steps.made.outputs.cache-hit != 'true'
+        run: rustup toolchain install
+      - if: steps.made.outputs.cache-hit != 'true'
+        run: npm ci
+      # As tools/dmg.sh does: the builder's paths stay out of the program. The last rule that matches wins.
+      - name: Leave this machine's paths out
+        if: steps.made.outputs.cache-hit != 'true'
+        run: |
+          cargo_home=${CARGO_HOME:-$HOME/.cargo}
+          sep=$'\x1f'
+          c_maps="-ffile-prefix-map=$HOME=/home -ffile-prefix-map=$cargo_home=/cargo -ffile-prefix-map=$GITHUB_WORKSPACE=/pulp"
+          {
+            echo "CARGO_PROFILE_RELEASE_STRIP=true"
+            echo "CARGO_ENCODED_RUSTFLAGS=--remap-path-prefix=$HOME=/home${sep}--remap-path-prefix=$cargo_home=/cargo${sep}--remap-path-prefix=$GITHUB_WORKSPACE=/pulp"
+            echo "CFLAGS=$c_maps"
+            echo "CXXFLAGS=$c_maps"
+          } >> "$GITHUB_ENV"
+      - name: Gather the licences
+        if: steps.made.outputs.cache-hit != 'true'
+        run: |
+          cargo fetch --locked
+          python3 tools/licences.py --linux
+      - if: steps.made.outputs.cache-hit != 'true'
+        run: |
+          # The cached folder can still hold an earlier version's packages.
+          rm -rf target/release/bundle
+          npx tauri build --bundles deb,appimage
+      # Before the hashes: this packs the AppImage again.
+      - name: Put the libraries' licences into the AppImage
+        if: steps.made.outputs.cache-hit != 'true'
+        run: bash tools/appimage-licences.sh target/release/bundle/appimage/*.AppImage
+      # Kept even when packing failed, so the next run need not compile everything again.
+      - if: always() && steps.made.outputs.cache-hit != 'true' && steps.cargo.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ steps.cargo.outputs.cache-primary-key }}
+      - name: Check for private paths, and hash the packages
+        if: steps.made.outputs.cache-hit != 'true'
+        run: |
+          shopt -s nullglob
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          deb=(target/release/bundle/deb/Pulp_"$version"_amd64.deb)
+          appimage=(target/release/bundle/appimage/Pulp_"$version"_amd64.AppImage)
+          [ ${#deb[@]} = 1 ] && [ ${#appimage[@]} = 1 ] || { ls -R target/release/bundle; echo "expected one package of each kind for $version"; exit 1; }
+          dpkg-deb -x "${deb[0]}" "$RUNNER_TEMP/deb"
+          for program in target/release/pulp "$RUNNER_TEMP/deb/usr/bin/pulp"; do
+            if grep -aqF /home/runner "$program"; then echo "a private path is still in $program"; exit 1; fi
+          done
+          mkdir -p out/packages
+          cp "${deb[0]}" "${appimage[0]}" out/packages/
+          cd out/packages
+          for f in *.deb *.AppImage; do
+            sha256sum "$f" | tee "$f.sha256"
+            echo "SHA-256 of $f: \`$(cut -d' ' -f1 "$f.sha256")\`" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - name: Make the sample scans
+        if: steps.made.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p out/samples
+          cargo run --release -p pulp-core --example sample_scan -- out/samples/three.pdf 3
+          cargo run --release -p pulp-core --example sample_scan -- out/samples/two.pdf 2
+      - name: What is in the packages
+        run: |
+          deb=$(ls out/packages/*.deb) appimage=$(ls "$PWD"/out/packages/*.AppImage)
+          dpkg-deb -c "$deb"
+          echo "Depends: $(dpkg-deb -f "$deb" Depends)"
+          echo "AppImage: $(stat -c %s "$appimage") bytes"
+          chmod +x "$appimage"
+          mkdir -p "$RUNNER_TEMP/look/deb"
+          dpkg-deb -x "$deb" "$RUNNER_TEMP/look/deb"
+          (cd "$RUNNER_TEMP/look" && "$appimage" --appimage-extract >/dev/null)
+          highest() { find "$1" -type f -exec sh -c 'for f; do objdump -T "$f" 2>/dev/null; done' sh {} + | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -n 1; }
+          {
+            echo "Depends: $(dpkg-deb -f "$deb" Depends)"
+            echo ""
+            echo "AppImage: $(stat -c %s "$appimage") bytes"
+            echo ""
+            echo "Highest GLIBC needed: deb $(highest "$RUNNER_TEMP/look/deb"), AppImage $(highest "$RUNNER_TEMP/look/squashfs-root")"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with: { name: packages, path: out/packages, if-no-files-found: error }
+      - uses: actions/upload-artifact@v7
+        with: { name: samples, path: out/samples, if-no-files-found: error, retention-days: 3 }
+
+  try-deb:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v8
+        with: { name: packages, path: out/packages }
+      - uses: actions/download-artifact@v8
+        with: { name: samples, path: out/samples }
+      - name: A desktop to try it on
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb openbox imagemagick xdotool wmctrl x11-utils dbus xdg-utils desktop-file-utils \
+            webkit2gtk-driver evince nautilus python3-nautilus python3-gi libglib2.0-bin fonts-noto-cjk locales
+          sudo locale-gen en_US.UTF-8 zh_CN.UTF-8 de_DE.UTF-8
+      - name: Install, use and remove the package
+        timeout-minutes: 35
+        run: node tests/linux/drive.mjs deb out/packages/*.deb out/samples out/screens
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "screens-deb-${{ matrix.os }}", path: out/screens, if-no-files-found: warn }
+
+  try-appimage:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v8
+        with: { name: packages, path: out/packages }
+      - uses: actions/download-artifact@v8
+        with: { name: samples, path: out/samples }
+      # libfuse2 is left as the runner has it: whether the AppImage starts without it is part of the test.
+      - name: A desktop to try it on
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb openbox imagemagick xdotool wmctrl x11-utils dbus xdg-utils webkit2gtk-driver python3-gi libglib2.0-bin fonts-noto-cjk
+          sudo locale-gen en_US.UTF-8
+      - name: Use the AppImage
+        timeout-minutes: 30
+        run: node tests/linux/drive.mjs appimage out/packages/*.AppImage out/samples out/screens
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: screens-appimage, path: out/screens, if-no-files-found: warn }
+
+  # Other systems, in containers. These report and never fail the run.
+  others:
+    needs: build
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: fedora, image: "fedora:latest" }
+          - { name: debian-12, image: "debian:12" }
+          - { name: arch, image: "archlinux:latest" }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v8
+        with: { name: packages, path: out/packages }
+      - uses: actions/download-artifact@v8
+        with: { name: samples, path: out/samples }
+      - name: Start the AppImage and squeeze a file
+        timeout-minutes: 20
+        run: |
+          mkdir -p out/screens
+          status=pass
+          docker run --rm -v "$PWD:/pulp" -w /pulp "${{ matrix.image }}" \
+            bash tests/linux/smoke.sh "$(ls out/packages/*.AppImage)" out/samples/two.pdf out/screens || status=FAIL
+          if [ -f out/screens/output.pdf ]; then
+            node --input-type=module -e "
+              import { readFileSync } from 'node:fs';
+              import { pageCount } from './tests/windows/pdf.mjs';
+              const n = pageCount(readFileSync('out/screens/output.pdf'));
+              console.log('pages in the copy:', n);
+              process.exit(n === 2 ? 0 : 1);
+            " || status=FAIL
+          fi
+          {
+            echo "### AppImage on ${{ matrix.image }}: $status"
+            echo '```'
+            grep -E '^(PASS|FAIL)' out/screens/smoke.log || echo "no result: see the log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$status" = pass ]
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "screens-${{ matrix.name }}", path: out/screens, if-no-files-found: warn }

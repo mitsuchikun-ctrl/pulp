@@ -1,0 +1,23 @@
+{
+  "name": "pulp",
+  "private": true,
+  "version": "0.3.1",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "dev": "tauri dev --release",
+    "build": "tauri build --bundles app",
+    "web:dev": "vite",
+    "web:build": "tsc && vite build",
+    "test": "node --test tests/updates.test.ts && cargo test --release -p pulp-core -p pulp"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}

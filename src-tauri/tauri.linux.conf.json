@@ -1,0 +1,27 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "app": {
+    "windows": [{ "label": "main", "title": "Pulp", "width": 520, "height": 640, "minWidth": 460, "minHeight": 600 }]
+  },
+  "bundle": {
+    "targets": ["deb", "appimage"],
+    "icon": ["icons/32x32.png", "icons/64x64.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.png"],
+    "resources": { "lproj/": null },
+    "category": "Utility",
+    "shortDescription": "Offline PDF compressor",
+    "longDescription": "Pulp makes PDF files smaller: under a size limit you choose, or as small as they stay readable. Everything happens on this computer; no file is ever uploaded.",
+    "homepage": "https://github.com/mitsuchikun-ctrl/pulp",
+    "linux": {
+      "deb": {
+        "section": "utils",
+        "recommends": ["python3-nautilus", "xdg-utils"],
+        "desktopTemplate": "linux/pulp.desktop",
+        "files": {
+          "/usr/share/nautilus-python/extensions/pulp-squeeze.py": "linux/pulp-squeeze.py",
+          "/usr/share/kio/servicemenus/pulp-squeeze.desktop": "linux/pulp-squeeze-kde.desktop",
+          "/usr/share/nemo/actions/pulp-squeeze.nemo_action": "linux/pulp-squeeze.nemo_action"
+        }
+      }
+    }
+  }
+}
